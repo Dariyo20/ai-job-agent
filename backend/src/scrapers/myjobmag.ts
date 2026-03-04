@@ -1,0 +1,1 @@
+export { scrapeMyJobMag } from './jobberman';

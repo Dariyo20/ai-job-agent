@@ -1,0 +1,1 @@
+export { scrapeAuthenticJobs } from './remoteco';

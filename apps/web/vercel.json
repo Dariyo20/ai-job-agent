@@ -1,0 +1,11 @@
+{
+  "buildCommand": "cd ../.. && npm install && cd apps/web && npm run build",
+  "outputDirectory": ".next",
+  "framework": "nextjs",
+  "env": {
+    "MONGODB_URI": "@mongodb-uri",
+    "ANTHROPIC_API_KEY": "@anthropic-api-key",
+    "AGENT_DAILY_LIMIT": "100",
+    "NEXT_PUBLIC_BACKEND_URL": ""
+  }
+}

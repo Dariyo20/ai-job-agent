@@ -1,0 +1,37 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { dbConnect } from '@/lib/db';
+import { Profile } from '@/lib/models';
+
+export const runtime = 'nodejs'; // Need Node runtime for Buffer
+export const maxDuration = 30;
+
+export async function POST(req: NextRequest) {
+  try {
+    const formData = await req.formData();
+    const file = formData.get('cv') as File | null;
+
+    if (!file) {
+      return NextResponse.json({ error: 'No file uploaded' }, { status: 400 });
+    }
+    if (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf') {
+      return NextResponse.json({ error: 'Only PDF files are accepted' }, { status: 400 });
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      return NextResponse.json({ error: 'File too large (max 10MB)' }, { status: 400 });
+    }
+
+    const bytes = await file.arrayBuffer();
+    const base64 = Buffer.from(bytes).toString('base64');
+
+    await dbConnect();
+    await Profile.findOneAndUpdate(
+      { isActive: true },
+      { $set: { cvBase64: base64, cvFilePath: './uploads/cv.pdf' } },
+      { new: true, upsert: true }
+    );
+
+    return NextResponse.json({ success: true, cvFilePath: './uploads/cv.pdf', filename: file.name });
+  } catch (err: any) {
+    return NextResponse.json({ error: err.message }, { status: 500 });
+  }
+}

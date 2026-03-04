@@ -1,0 +1,68 @@
+name: AI Job Agent
+
+on:
+  # Runs every 6 hours automatically
+  schedule:
+    - cron: '0 */6 * * *'
+  # Also lets you trigger it manually from the GitHub Actions tab
+  workflow_dispatch:
+
+jobs:
+  run-agent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    env:
+      MONGODB_URI: ${{ secrets.MONGODB_URI }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      CLAUDE_MODEL: ${{ secrets.CLAUDE_MODEL || 'claude-sonnet-4-6' }}
+      AGENT_DAILY_LIMIT: ${{ secrets.AGENT_DAILY_LIMIT || '100' }}
+      AGENT_MIN_MATCH_SCORE: ${{ secrets.AGENT_MIN_MATCH_SCORE || '65' }}
+      PLAYWRIGHT_HEADLESS: 'true'
+      SCREENSHOTS_DIR: './screenshots'
+      UPLOADS_DIR: './uploads'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        working-directory: backend
+        run: npx playwright install chromium --with-deps
+
+      - name: Restore CV from secret (if set)
+        # If you set CV_PDF_BASE64 secret, this decodes your PDF so forms can attach it
+        if: ${{ secrets.CV_PDF_BASE64 != '' }}
+        working-directory: backend
+        run: |
+          mkdir -p uploads
+          echo "${{ secrets.CV_PDF_BASE64 }}" | base64 --decode > uploads/cv.pdf
+          echo "✅ CV restored from secret"
+
+      - name: Create screenshots directory
+        working-directory: backend
+        run: mkdir -p screenshots
+
+      - name: Run AI Job Agent
+        working-directory: backend
+        run: npx ts-node --transpile-only src/scripts/runAgentOnce.ts
+
+      - name: Upload screenshots as artifact (keep for 7 days)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-${{ github.run_number }}
+          path: backend/screenshots/
+          retention-days: 7
+          if-no-files-found: ignore
