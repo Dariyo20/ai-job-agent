@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { dbConnect } from '@/lib/db';
 import { Profile } from '@/lib/models';
 
-export const runtime = 'nodejs'; // Need Node runtime for Buffer
+export const runtime = 'nodejs';
 export const maxDuration = 30;
+export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
   try {
