@@ -173,7 +173,7 @@ export default function ApplicationDetailPage({ params }: { params: { id: string
       )}
 
       <p className="text-xs text-slate-400 mt-6">
-        Applied {format(new Date(app.appliedAt), 'PPpp')}
+        Applied {fmtDate(app.appliedAt)}
       </p>
     </div>
   );
