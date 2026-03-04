@@ -43,11 +43,13 @@ jobs:
 
       - name: Restore CV from secret (if set)
         # If you set CV_PDF_BASE64 secret, this decodes your PDF so forms can attach it
-        if: ${{ secrets.CV_PDF_BASE64 != '' }}
+        if: env.CV_PDF_BASE64 != ''
+        env:
+          CV_PDF_BASE64: ${{ secrets.CV_PDF_BASE64 }}
         working-directory: backend
         run: |
           mkdir -p uploads
-          echo "${{ secrets.CV_PDF_BASE64 }}" | base64 --decode > uploads/cv.pdf
+          echo "$CV_PDF_BASE64" | base64 --decode > uploads/cv.pdf
           echo "✅ CV restored from secret"
 
       - name: Create screenshots directory
