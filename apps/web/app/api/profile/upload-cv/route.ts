@@ -32,7 +32,9 @@ export async function POST(req: NextRequest) {
     );
 
     return NextResponse.json({ success: true, cvFilePath: './uploads/cv.pdf', filename: file.name });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error('POST /api/profile/upload-cv error:', message);
+    return NextResponse.json({ error: 'Failed to upload CV' }, { status: 500 });
   }
 }

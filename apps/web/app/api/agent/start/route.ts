@@ -42,7 +42,9 @@ export async function POST() {
       { message: `GitHub API error: ${data.message || response.statusText}` },
       { status: response.status }
     );
-  } catch (err: any) {
-    return NextResponse.json({ message: err.message }, { status: 500 });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error('POST /api/agent/start error:', message);
+    return NextResponse.json({ message: 'Failed to trigger agent' }, { status: 500 });
   }
 }

@@ -2,10 +2,11 @@ import { v4 as uuidv4 } from 'uuid';
 import { Profile } from '../models/Profile';
 import { Application } from '../models/Application';
 import { AgentLog, IAgentLog } from '../models/AgentLog';
+import { BoardBlock } from '../models/BoardBlock';
 import { filterNewJobs, RawJob } from './deduplicator';
 import { scoreJobsBatch } from './scorer';
 import { generateApplicationContent, generateColdEmail } from './writer';
-import { applyToJob, randomDelay } from './applier';
+import { applyToJob, randomDelay, closeBrowser } from './applier';
 import { logger } from '../utils/logger';
 import { runAllScrapers } from '../scrapers';
 
@@ -13,9 +14,6 @@ const DAILY_LIMIT = parseInt(process.env.AGENT_DAILY_LIMIT || '100', 10);
 
 let isRunning = false;
 let currentRunId: string | null = null;
-
-// Track boards that have been blocked
-const blockedBoards: Map<string, { count: number; pausedUntil: Date }> = new Map();
 
 export function getAgentStatus(): { running: boolean; runId: string | null } {
   return { running: isRunning, runId: currentRunId };
@@ -79,7 +77,7 @@ export async function runAgent(): Promise<void> {
 
     // Step 3 — Scrape Jobs
     logger.info('Scraping job boards...');
-    const pausedBoards = getPausedBoards(); // boards temporarily blocked due to repeated failures
+    const pausedBoards = await getPausedBoards(); // boards temporarily blocked due to repeated failures
     const rawJobs: RawJob[] = await runAllScrapers(pausedBoards);
     jobsFound = rawJobs.length;
     log.jobsFound = jobsFound;
@@ -123,10 +121,10 @@ export async function runAgent(): Promise<void> {
         break;
       }
 
-      // Check if board is paused
-      const boardStatus = blockedBoards.get(job.jobBoard);
-      if (boardStatus && new Date() < boardStatus.pausedUntil) {
-        logger.warn(`Board ${job.jobBoard} is paused until ${boardStatus.pausedUntil.toISOString()}`);
+      // Check if board is paused (DB-backed)
+      const boardBlock = await BoardBlock.findOne({ board: job.jobBoard });
+      if (boardBlock && new Date() < boardBlock.pausedUntil) {
+        logger.warn(`Board ${job.jobBoard} is paused until ${boardBlock.pausedUntil.toISOString()}`);
         jobsSkipped++;
         continue;
       }
@@ -186,25 +184,27 @@ export async function runAgent(): Promise<void> {
           if (applicationResult.status === 'applied') {
             jobsApplied++;
             // Reset block count on success
-            blockedBoards.delete(job.jobBoard);
+            await BoardBlock.deleteOne({ board: job.jobBoard });
           } else if (applicationResult.status === 'failed') {
             jobsFailed++;
             runErrors.push(`${job.company} (${job.jobBoard}): ${applicationResult.failReason}`);
-            // Track board blocking
-            trackBoardFailure(job.jobBoard);
+            await trackBoardFailure(job.jobBoard);
           } else if (applicationResult.status === 'skipped') {
             jobsSkipped++;
           }
         }
 
-        // Human-like delay between applications
-        const delaySeconds = Math.floor(Math.random() * 60) + 30; // 30–90 seconds
-        logger.info(`Waiting ${delaySeconds}s before next application...`);
-        await randomDelay(delaySeconds * 1000, delaySeconds * 1000);
+        // Human-like delay between applications (30–90 seconds)
+        const delayMin = 30 * 1000;
+        const delayMax = 90 * 1000;
+        const delaySec = Math.round(delayMin / 1000 + Math.random() * ((delayMax - delayMin) / 1000));
+        logger.info(`Waiting ${delaySec}s before next application...`);
+        await randomDelay(delayMin, delayMax);
 
-      } catch (error: any) {
-        logger.error(`Unexpected error applying to ${job.company}:`, { error: error.message });
-        runErrors.push(`${job.company}: ${error.message}`);
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        logger.error(`Unexpected error applying to ${job.company}:`, { error: message });
+        runErrors.push(`${job.company}: ${message}`);
         jobsFailed++;
 
         // Save failed application
@@ -216,12 +216,15 @@ export async function runAgent(): Promise<void> {
                 jobId, company: job.company, jobTitle: job.jobTitle,
                 jobUrl: job.jobUrl, jobBoard: job.jobBoard,
                 jobDescription: job.jobDescription, matchScore: score.score,
-                status: 'failed', failReason: error.message, appliedAt: new Date(),
+                status: 'failed', failReason: message, appliedAt: new Date(),
               }
             },
             { upsert: true }
           );
-        } catch {}
+        } catch (upsertErr: unknown) {
+          const upsertMsg = upsertErr instanceof Error ? upsertErr.message : String(upsertErr);
+          logger.error(`Failed to save failed application for ${job.company}:`, upsertMsg);
+        }
       }
 
       // Update log every iteration
@@ -235,11 +238,13 @@ export async function runAgent(): Promise<void> {
     await finalizeLog(log, { jobsFound, jobsScored, jobsApplied, jobsSkipped, jobsFailed, runErrors, status: 'completed' });
     logger.info(`✅ Agent run complete — Applied: ${jobsApplied}, Failed: ${jobsFailed}, Skipped: ${jobsSkipped}`);
 
-  } catch (error: any) {
-    logger.error('Agent crashed:', { error: error.message });
-    runErrors.push(`CRASH: ${error.message}`);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    logger.error('Agent crashed:', { error: message });
+    runErrors.push(`CRASH: ${message}`);
     await finalizeLog(log, { jobsFound, jobsScored, jobsApplied, jobsSkipped, jobsFailed, runErrors, status: 'crashed' });
   } finally {
+    await closeBrowser();
     isRunning = false;
     currentRunId = null;
   }
@@ -268,15 +273,15 @@ async function finalizeLog(
 
   try {
     await log.save();
-  } catch (error: any) {
-    logger.error('Failed to save agent log:', error.message);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    logger.error('Failed to save agent log:', message);
   }
 }
 
-function getPausedBoards(): string[] {
-  const paused = Array.from(blockedBoards.entries())
-    .filter(([, v]) => new Date() < v.pausedUntil)
-    .map(([k]) => k);
+async function getPausedBoards(): Promise<string[]> {
+  const blocks = await BoardBlock.find({ pausedUntil: { $gt: new Date() } });
+  const paused = blocks.map((b) => b.board);
 
   if (paused.length > 0) {
     logger.warn(`Paused boards (will be skipped): ${paused.join(', ')}`);
@@ -284,13 +289,16 @@ function getPausedBoards(): string[] {
   return paused;
 }
 
-function trackBoardFailure(board: string): void {
-  const current = blockedBoards.get(board) || { count: 0, pausedUntil: new Date(0) };
-  current.count++;
-  if (current.count >= 3) {
-    const pauseUntil = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
-    current.pausedUntil = pauseUntil;
-    logger.warn(`Board ${board} blocked 3 times in a row — paused for 24 hours`);
+async function trackBoardFailure(board: string): Promise<void> {
+  const block = await BoardBlock.findOneAndUpdate(
+    { board },
+    { $inc: { failCount: 1 } },
+    { upsert: true, new: true }
+  );
+
+  if (block.failCount >= 3) {
+    block.pausedUntil = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
+    await block.save();
+    logger.warn(`Board ${board} blocked ${block.failCount} times — paused for 24 hours`);
   }
-  blockedBoards.set(board, current);
 }

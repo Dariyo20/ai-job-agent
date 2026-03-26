@@ -35,7 +35,9 @@ export async function GET() {
       topJobBoard: topBoardResult[0]?._id || 'N/A',
       recentApplications,
     });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error('GET /api/stats error:', message);
+    return NextResponse.json({ error: 'Failed to fetch stats' }, { status: 500 });
   }
 }

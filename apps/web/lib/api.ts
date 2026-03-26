@@ -3,11 +3,15 @@ import axios from 'axios';
 // In production (Vercel) NEXT_PUBLIC_BACKEND_URL is not set → use Next.js API routes at /api
 // Locally it points to http://localhost:4000/api (Express backend)
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || '';
+const API_SECRET = process.env.NEXT_PUBLIC_API_SECRET || '';
 
 export const api = axios.create({
   baseURL: `${BACKEND_URL}/api`,
   timeout: 30000,
-  headers: { 'Content-Type': 'application/json' },
+  headers: {
+    'Content-Type': 'application/json',
+    ...(API_SECRET ? { 'x-api-key': API_SECRET } : {}),
+  },
 });
 
 // ─── Types ────────────────────────────────────────────────────────────────────

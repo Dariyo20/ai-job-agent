@@ -36,24 +36,42 @@ router.get('/', async (_req: Request, res: Response) => {
     const profile = await Profile.findOne({ isActive: true }).lean();
     if (!profile) return res.status(404).json({ error: 'No profile found' });
     res.json(profile);
-  } catch (err: any) {
-    logger.error('GET /api/profile error:', err.message);
-    res.status(500).json({ error: err.message });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    logger.error('GET /api/profile error:', message);
+    res.status(500).json({ error: 'Failed to fetch profile' });
   }
 });
 
 // PUT /api/profile
+const ALLOWED_PROFILE_FIELDS = new Set([
+  'fullName', 'email', 'phone', 'location',
+  'linkedinUrl', 'githubUrl', 'portfolioUrl',
+  'cvText', // cvFilePath is only set via the upload endpoint
+  'skills', 'targetRoles', 'targetLocations',
+  'experienceYears', 'salaryMin',
+  'blacklistedCompanies', 'preferRemote', 'minMatchScore',
+]);
+
 router.put('/', async (req: Request, res: Response) => {
   try {
+    const sanitized: Record<string, unknown> = {};
+    for (const key of Object.keys(req.body)) {
+      if (ALLOWED_PROFILE_FIELDS.has(key)) {
+        sanitized[key] = req.body[key];
+      }
+    }
+
     const profile = await Profile.findOneAndUpdate(
       { isActive: true },
-      { $set: req.body },
+      { $set: sanitized },
       { new: true, upsert: true, runValidators: true }
     );
     res.json(profile);
-  } catch (err: any) {
-    logger.error('PUT /api/profile error:', err.message);
-    res.status(500).json({ error: err.message });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    logger.error('PUT /api/profile error:', message);
+    res.status(500).json({ error: 'Failed to update profile' });
   }
 });
 
@@ -71,9 +89,10 @@ router.post('/upload-cv', upload.single('cv'), async (req: Request, res: Respons
     );
     logger.info(`CV uploaded: ${cvFilePath}`);
     res.json({ success: true, cvFilePath, filename: req.file.filename });
-  } catch (err: any) {
-    logger.error('POST /api/profile/upload-cv error:', err.message);
-    res.status(500).json({ error: err.message });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    logger.error('POST /api/profile/upload-cv error:', message);
+    res.status(500).json({ error: 'Failed to upload CV' });
   }
 });
 

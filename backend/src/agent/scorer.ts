@@ -21,7 +21,7 @@ export async function scoreJob(job: RawJob, profile: IProfile): Promise<ScoreRes
 JOB TITLE: ${job.jobTitle}
 COMPANY: ${job.company}
 JOB BOARD: ${job.jobBoard}
-JOB DESCRIPTION: ${job.jobDescription.substring(0, 3000)}
+JOB DESCRIPTION: ${job.jobDescription.length > 3000 ? job.jobDescription.substring(0, 3000) + '\n[...truncated]' : job.jobDescription}
 
 CANDIDATE PROFILE: ${profileSummary}
 
@@ -34,13 +34,14 @@ Return this exact JSON:
   "applyDecision": true
 }
 
-score is 0-100. applyDecision is true if score >= ${profile.minMatchScore || 70}.`;
+score is 0-100. applyDecision is true if score >= ${Number(profile.minMatchScore) || 70}.`;
 
   try {
     const result = await callClaudeJSON<ScoreResult>({ system: SYSTEM_PROMPT, user: userPrompt });
     return result;
-  } catch (error: any) {
-    logger.error('Failed to score job:', { job: job.jobTitle, error: error.message });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    logger.error('Failed to score job:', { job: job.jobTitle, error: message });
     return {
       score: 0,
       matchedSkills: [],
@@ -51,6 +52,8 @@ score is 0-100. applyDecision is true if score >= ${profile.minMatchScore || 70}
   }
 }
 
+const SCORING_BATCH_SIZE = 5;
+
 export async function scoreJobsBatch(
   jobs: { job: RawJob; jobId: string }[],
   profile: IProfile
@@ -58,21 +61,34 @@ export async function scoreJobsBatch(
   const results: { job: RawJob; jobId: string; score: ScoreResult }[] = [];
   const minScore = profile.minMatchScore || 70;
 
-  for (const item of jobs) {
-    // Skip blacklisted companies immediately
+  // Filter out blacklisted companies first
+  const eligible = jobs.filter((item) => {
     const isBlacklisted = (profile.blacklistedCompanies || []).some(
-      (b) => item.job.company.toLowerCase().includes(b.toLowerCase())
+      (b) => item.job.company.toLowerCase() === b.toLowerCase()
+             || item.job.company.toLowerCase().split(/\s+/).includes(b.toLowerCase())
     );
     if (isBlacklisted) {
       logger.info(`Skipping blacklisted company: ${item.job.company}`);
-      continue;
     }
+    return !isBlacklisted;
+  });
 
-    const score = await scoreJob(item.job, profile);
-    if (score.score >= minScore) {
-      results.push({ ...item, score });
-    } else {
-      logger.debug(`Job below threshold (${score.score}/${minScore}): ${item.job.jobTitle} at ${item.job.company}`);
+  // Score in parallel batches
+  for (let i = 0; i < eligible.length; i += SCORING_BATCH_SIZE) {
+    const batch = eligible.slice(i, i + SCORING_BATCH_SIZE);
+    const scored = await Promise.all(
+      batch.map(async (item) => {
+        const score = await scoreJob(item.job, profile);
+        return { ...item, score };
+      })
+    );
+
+    for (const entry of scored) {
+      if (entry.score.score >= minScore) {
+        results.push(entry);
+      } else {
+        logger.debug(`Job below threshold (${entry.score.score}/${minScore}): ${entry.job.jobTitle} at ${entry.job.company}`);
+      }
     }
   }
 

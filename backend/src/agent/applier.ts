@@ -180,18 +180,21 @@ export async function applyToJob(
       status: 'applied',
       screenshotPath: `${screenshotBase}-submitted.png`,
     };
-  } catch (error: any) {
-    logger.error(`Application failed for ${job.company}:`, { error: error.message });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    logger.error(`Application failed for ${job.company}:`, { error: message });
     if (page) {
       try {
         await page.screenshot({ path: `${screenshotBase}-error.png`, fullPage: true });
         await page.close();
-      } catch {}
+      } catch (screenshotErr: unknown) {
+        logger.warn(`Failed to capture error screenshot for ${job.company}:`, String(screenshotErr));
+      }
     }
     return {
       success: false,
       status: 'failed',
-      failReason: error.message,
+      failReason: message,
       screenshotPath: `${screenshotBase}-error.png`,
     };
   }
@@ -242,8 +245,8 @@ async function fillGreenhouseForm(page: Page, profile: IProfile, content: Writte
     await tryFill(page, 'textarea[name*="cover"]', content.coverLetter);
     await tryFill(page, 'input[id*="location"]', profile.location);
     return true;
-  } catch (error: any) {
-    logger.warn('Greenhouse form fill error:', error.message);
+  } catch (error: unknown) {
+    logger.warn('Greenhouse form fill error:', error instanceof Error ? error.message : String(error));
     return false;
   }
 }
@@ -257,8 +260,8 @@ async function fillLeverForm(page: Page, profile: IProfile, content: WrittenCont
     await tryFill(page, 'textarea[name="comments"]', content.coverLetter);
     await tryFill(page, 'input[name*="linkedin"]', profile.linkedinUrl);
     return true;
-  } catch (error: any) {
-    logger.warn('Lever form fill error:', error.message);
+  } catch (error: unknown) {
+    logger.warn('Lever form fill error:', error instanceof Error ? error.message : String(error));
     return false;
   }
 }
@@ -271,8 +274,8 @@ async function fillWorkableForm(page: Page, profile: IProfile, content: WrittenC
     await tryFill(page, 'input[name="phone"]', profile.phone);
     await tryFill(page, 'textarea[name*="cover"]', content.coverLetter);
     return true;
-  } catch (error: any) {
-    logger.warn('Workable form fill error:', error.message);
+  } catch (error: unknown) {
+    logger.warn('Workable form fill error:', error instanceof Error ? error.message : String(error));
     return false;
   }
 }
@@ -285,8 +288,8 @@ async function fillAshbyForm(page: Page, profile: IProfile, content: WrittenCont
     await tryFill(page, 'input[type="tel"]', profile.phone);
     await tryFill(page, 'textarea', content.coverLetter);
     return true;
-  } catch (error: any) {
-    logger.warn('Ashby form fill error:', error.message);
+  } catch (error: unknown) {
+    logger.warn('Ashby form fill error:', error instanceof Error ? error.message : String(error));
     return false;
   }
 }
@@ -308,18 +311,18 @@ async function fillGenericForm(page: Page, profile: IProfile, content: WrittenCo
     await tryFillAny(page, phoneSelectors, profile.phone);
     await tryFillAny(page, coverSelectors, content.coverLetter);
     return true;
-  } catch (error: any) {
-    logger.warn('Generic form fill error:', error.message);
+  } catch (error: unknown) {
+    logger.warn('Generic form fill error:', error instanceof Error ? error.message : String(error));
     return false;
   }
 }
 
-async function tryUploadResume(page: Page, profile: IProfile): Promise<void> {
+async function tryUploadResume(page: Page, profile: IProfile): Promise<boolean> {
   // profile.cvFilePath is set when user uploads a PDF via the UI
   const cvPath = (profile as any).cvFilePath as string | undefined;
   if (!cvPath || !fs.existsSync(cvPath)) {
-    logger.debug('No CV file found, skipping resume upload');
-    return;
+    logger.warn('No CV file found on disk, resume will not be attached');
+    return false;
   }
 
   const resumeSelectors = [
@@ -337,12 +340,15 @@ async function tryUploadResume(page: Page, profile: IProfile): Promise<void> {
       if (el) {
         await el.setInputFiles(cvPath);
         await randomDelay(800, 1500);
-        logger.info(`📎 Resume uploaded via selector: ${sel}`);
-        return;
+        logger.info(`Resume uploaded via selector: ${sel}`);
+        return true;
       }
-    } catch {}
+    } catch (err: unknown) {
+      logger.warn(`Resume upload failed with selector ${sel}: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
-  logger.debug('No file input found on page, resume not uploaded');
+  logger.warn('No file input found on page, resume was not uploaded');
+  return false;
 }
 
 async function tryFill(page: Page, selector: string, value: string): Promise<void> {
@@ -355,7 +361,9 @@ async function tryFill(page: Page, selector: string, value: string): Promise<voi
       await el.fill(value);
       await randomDelay(300, 800);
     }
-  } catch {}
+  } catch (err: unknown) {
+    logger.debug(`tryFill failed for selector "${selector}":`, String(err));
+  }
 }
 
 async function tryFillAny(page: Page, selectors: string[], value: string): Promise<void> {
@@ -370,7 +378,9 @@ async function tryFillAny(page: Page, selectors: string[], value: string): Promi
         await randomDelay(300, 800);
         return;
       }
-    } catch {}
+    } catch (err: unknown) {
+      logger.debug(`tryFillAny failed for selector "${sel}":`, String(err));
+    }
   }
 }
 
@@ -435,7 +445,7 @@ async function submitForm(page: Page): Promise<boolean> {
 }
 
 export function randomDelay(min: number, max: number): Promise<void> {
-  const ms = Math.floor(Math.random() * (max - min + 1)) + min;
+  const ms = Math.floor(Math.random() * (max - min)) + min;
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 

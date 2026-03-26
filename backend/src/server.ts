@@ -14,6 +14,7 @@ import statsRouter from './routes/stats';
 import logsRouter from './routes/logs';
 import agentRouter from './routes/agent';
 import settingsRouter from './routes/settings';
+import { requireAuth } from './utils/auth';
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '4000', 10);
@@ -23,13 +24,16 @@ app.use(cors({ origin: process.env.NEXTAUTH_URL || 'http://localhost:3000', cred
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
-// Static screenshots
-app.use('/screenshots', express.static(path.resolve(process.env.SCREENSHOTS_DIR || './screenshots')));
+// Static screenshots (protected by auth)
+app.use('/screenshots', requireAuth, express.static(path.resolve(process.env.SCREENSHOTS_DIR || './screenshots')));
 
 // Health check
 app.get('/health', (_, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString(), ...getAgentStatus() });
 });
+
+// Require authentication for all /api routes
+app.use('/api', requireAuth);
 
 // API Routes
 app.use('/api/profile', profileRouter);
@@ -47,7 +51,7 @@ app.use((req, res) => {
 // Error handler
 app.use((err: Error, req: express.Request, res: express.Response, next: express.NextFunction) => {
   logger.error('Unhandled error:', { error: err.message, stack: err.stack });
-  res.status(500).json({ error: 'Internal server error', message: err.message });
+  res.status(500).json({ error: 'Internal server error' });
 });
 
 async function bootstrap() {
@@ -61,34 +65,36 @@ async function bootstrap() {
 
     // Schedule agent
     const cronSchedule = process.env.AGENT_CRON_SCHEDULE || '0 */3 * * *';
-    cron.schedule(cronSchedule, async () => {
+    cronTask = cron.schedule(cronSchedule, async () => {
       logger.info(`⏰ Cron triggered — starting agent run`);
       try {
         await runAgent();
-      } catch (err: any) {
-        logger.error('Cron agent run failed:', err.message);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        logger.error('Cron agent run failed:', message);
       }
     });
 
     logger.info(`⏰ Agent scheduled: ${cronSchedule}`);
-  } catch (err: any) {
-    logger.error('Failed to start server:', err.message);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    logger.error('Failed to start server:', message);
     process.exit(1);
   }
 }
 
-// Graceful shutdown
-process.on('SIGINT', () => {
-  logger.info('Shutting down...');
-  stopAgent();
-  process.exit(0);
-});
+let cronTask: ReturnType<typeof cron.schedule> | null = null;
 
-process.on('SIGTERM', () => {
-  logger.info('SIGTERM received. Shutting down...');
+// Graceful shutdown
+function gracefulShutdown(signal: string) {
+  logger.info(`${signal} received. Shutting down...`);
+  if (cronTask) cronTask.stop();
   stopAgent();
   process.exit(0);
-});
+}
+
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
 
 bootstrap();
 

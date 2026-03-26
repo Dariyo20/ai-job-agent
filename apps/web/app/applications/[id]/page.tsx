@@ -20,11 +20,15 @@ const STATUS_STYLES: Record<string, string> = {
 export default function ApplicationDetailPage({ params }: { params: { id: string } }) {
   const [app, setApp] = useState<Application | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     fetchApplication(params.id)
       .then(setApp)
-      .catch(console.error)
+      .catch((err) => {
+        console.error(err);
+        setError(err instanceof Error ? err.message : 'Failed to load application');
+      })
       .finally(() => setLoading(false));
   }, [params.id]);
 
@@ -32,6 +36,17 @@ export default function ApplicationDetailPage({ params }: { params: { id: string
     return (
       <div className="flex items-center justify-center h-full">
         <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="p-8">
+        <p className="text-red-500">Error: {error}</p>
+        <Link href="/applications" className="text-blue-600 text-sm mt-2 inline-block">
+          ← Back to applications
+        </Link>
       </div>
     );
   }
@@ -79,7 +94,7 @@ export default function ApplicationDetailPage({ params }: { params: { id: string
       {/* Score & Details */}
       <div className="grid grid-cols-3 gap-4 mb-6">
         <div className="card p-4 text-center">
-          <p className="text-3xl font-bold text-blue-600">{app.matchScore}%</p>
+          <p className="text-3xl font-bold text-blue-600">{app.matchScore ?? 'N/A'}{app.matchScore != null ? '%' : ''}</p>
           <p className="text-xs text-slate-500 mt-1">Match Score</p>
         </div>
         <div className="card p-4">
@@ -157,20 +172,24 @@ export default function ApplicationDetailPage({ params }: { params: { id: string
       )}
 
       {/* Screenshot */}
-      {app.screenshotPath && (
-        <div className="card">
-          <div className="p-4 border-b border-slate-100">
-            <h2 className="font-semibold text-slate-900 text-sm">Submission Screenshot</h2>
+      {app.screenshotPath && (() => {
+        const filename = app.screenshotPath.split('/').pop() || '';
+        const isSafe = /^[a-zA-Z0-9._-]+$/.test(filename);
+        return isSafe ? (
+          <div className="card">
+            <div className="p-4 border-b border-slate-100">
+              <h2 className="font-semibold text-slate-900 text-sm">Submission Screenshot</h2>
+            </div>
+            <div className="p-4">
+              <img
+                src={`${process.env.NEXT_PUBLIC_BACKEND_URL || ''}/screenshots/${filename}`}
+                alt="Application screenshot"
+                className="rounded-lg border border-slate-200 w-full"
+              />
+            </div>
           </div>
-          <div className="p-4">
-            <img
-              src={`http://localhost:4000/screenshots/${app.screenshotPath.split('/').pop()}`}
-              alt="Application screenshot"
-              className="rounded-lg border border-slate-200 w-full"
-            />
-          </div>
-        </div>
-      )}
+        ) : null;
+      })()}
 
       <p className="text-xs text-slate-400 mt-6">
         Applied {fmtDate(app.appliedAt)}
