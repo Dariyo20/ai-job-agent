@@ -18,6 +18,13 @@ jobs:
       CLAUDE_MODEL: ${{ secrets.CLAUDE_MODEL || 'claude-sonnet-4-6' }}
       AGENT_DAILY_LIMIT: ${{ secrets.AGENT_DAILY_LIMIT || '100' }}
       AGENT_MIN_MATCH_SCORE: ${{ secrets.AGENT_MIN_MATCH_SCORE || '65' }}
+      # API-first job board keys (optional — each scraper auto-skips if its key is unset)
+      FINDWORK_API_KEY: ${{ secrets.FINDWORK_API_KEY }}
+      ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
+      ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
+      JOOBLE_API_KEY: ${{ secrets.JOOBLE_API_KEY }}
+      USAJOBS_API_KEY: ${{ secrets.USAJOBS_API_KEY }}
+      USAJOBS_EMAIL: ${{ secrets.USAJOBS_EMAIL }}
       PLAYWRIGHT_HEADLESS: 'true'
       SCREENSHOTS_DIR: './screenshots'
       UPLOADS_DIR: './uploads'
