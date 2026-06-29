@@ -28,6 +28,12 @@ import { scrapeArbeitnow } from './arbeitnow';
 import { scrapeRemoteOK } from './remoteok';
 import { scrapeJobicy } from './jobicy';
 import { scrapeTheMuse } from './themuse';
+// Additional API-first boards (some require a free API key — skipped if unset)
+import { scrapeFindwork } from './findwork';
+import { scrapeAdzuna } from './adzuna';
+import { scrapeJooble } from './jooble';
+import { scrapeUSAJobs } from './usajobs';
+import { scrapeRecruitee } from './recruitee';
 
 type ScraperFn = () => Promise<RawJob[]>;
 
@@ -64,6 +70,13 @@ const ALL_SCRAPERS: Scraper[] = [
   { name: 'remoteok', fn: scrapeRemoteOK },
   { name: 'jobicy', fn: scrapeJobicy },
   { name: 'themuse', fn: scrapeTheMuse },
+  // API-first boards requiring a free API key (skipped automatically if key unset)
+  { name: 'findwork', fn: scrapeFindwork },
+  { name: 'adzuna', fn: scrapeAdzuna },
+  { name: 'jooble', fn: scrapeJooble },
+  { name: 'usajobs', fn: scrapeUSAJobs },
+  // Public ATS, no key needed
+  { name: 'recruitee', fn: scrapeRecruitee },
 ];
 
 export async function runAllScrapers(pausedBoards: string[] = []): Promise<RawJob[]> {
