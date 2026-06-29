@@ -9,6 +9,7 @@ import { generateApplicationContent, generateColdEmail } from './writer';
 import { applyToJob, randomDelay, closeBrowser } from './applier';
 import { logger } from '../utils/logger';
 import { runAllScrapers } from '../scrapers';
+import { sendDailyReport, ReportRow } from '../services/mailer';
 
 const DAILY_LIMIT = parseInt(process.env.AGENT_DAILY_LIMIT || '100', 10);
 
@@ -39,6 +40,7 @@ export async function runAgent(): Promise<void> {
   isRunning = true;
   const runId = uuidv4();
   currentRunId = runId;
+  const runStart = new Date();
 
   const log = await AgentLog.create({
     runId,
@@ -245,6 +247,25 @@ export async function runAgent(): Promise<void> {
     await finalizeLog(log, { jobsFound, jobsScored, jobsApplied, jobsSkipped, jobsFailed, runErrors, status: 'crashed' });
   } finally {
     await closeBrowser();
+
+    // Email the daily report (all applications attempted in this run)
+    try {
+      const apps = await Application.find({ appliedAt: { $gte: runStart } }).lean();
+      const rows: ReportRow[] = apps.map((a: any) => ({
+        jobTitle: a.jobTitle,
+        company: a.company,
+        jobBoard: a.jobBoard,
+        matchScore: a.matchScore,
+        status: a.status,
+        jobUrl: a.jobUrl,
+        coverLetter: a.coverLetterUsed || '',
+        failReason: a.failReason || '',
+      }));
+      await sendDailyReport(rows, { runId, jobsFound, jobsScored, jobsApplied, jobsFailed, jobsSkipped });
+    } catch (err: unknown) {
+      logger.warn('Could not send daily report:', err instanceof Error ? err.message : String(err));
+    }
+
     isRunning = false;
     currentRunId = null;
   }
