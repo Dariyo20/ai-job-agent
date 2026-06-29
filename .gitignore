@@ -11,3 +11,7 @@ coverage/
 .turbo/
 backend/uploads/
 .browser-profile/
+
+# Personal CV / resume files (kept out of source control)
+*.pdf
+backend/David_Ariyo_CV.pdf
