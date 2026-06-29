@@ -35,6 +35,7 @@ import { scrapeJooble } from './jooble';
 import { scrapeUSAJobs } from './usajobs';
 import { scrapeRecruitee } from './recruitee';
 import { scrapeHNHiring } from './hnhiring';
+import { scrapeWorkingNomads } from './workingnomads';
 
 type ScraperFn = () => Promise<RawJob[]>;
 
@@ -80,6 +81,8 @@ const ALL_SCRAPERS: Scraper[] = [
   { name: 'recruitee', fn: scrapeRecruitee },
   // Hacker News "Who is hiring?" via free Algolia API, no key needed
   { name: 'hnhiring', fn: scrapeHNHiring },
+  // Working Nomads public JSON feed, no key needed
+  { name: 'workingnomads', fn: scrapeWorkingNomads },
 ];
 
 export async function runAllScrapers(pausedBoards: string[] = []): Promise<RawJob[]> {
