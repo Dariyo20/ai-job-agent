@@ -82,12 +82,15 @@ router.post('/upload-cv', upload.single('cv'), async (req: Request, res: Respons
       return res.status(400).json({ error: 'No file uploaded' });
     }
     const cvFilePath = req.file.path;
+    // Also store the PDF as base64 in the DB so the GitHub Actions agent
+    // (which has no access to local disk) can restore and attach it.
+    const cvBase64 = fs.readFileSync(cvFilePath).toString('base64');
     await Profile.findOneAndUpdate(
       { isActive: true },
-      { $set: { cvFilePath } },
+      { $set: { cvFilePath, cvBase64 } },
       { new: true, upsert: true }
     );
-    logger.info(`CV uploaded: ${cvFilePath}`);
+    logger.info(`CV uploaded: ${cvFilePath} (${cvBase64.length} b64 chars stored in DB)`);
     res.json({ success: true, cvFilePath, filename: req.file.filename });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
