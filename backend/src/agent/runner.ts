@@ -139,8 +139,8 @@ export async function runAgent(): Promise<void> {
 
         let applicationResult;
 
-        // Handle Reddit email-only applications
-        if (job.jobBoard === 'reddit' && job.jobUrl.startsWith('mailto:')) {
+        // Handle email-only applications (Reddit, HN "who is hiring", etc.)
+        if (job.jobUrl.startsWith('mailto:')) {
           const emailContent = await generateColdEmail(job, job.jobUrl.replace('mailto:', ''), profile, score);
           await Application.create({
             jobId,
