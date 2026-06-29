@@ -9,7 +9,28 @@ export interface WrittenContent {
   coverLetter: string;
 }
 
-const SYSTEM_PROMPT = `You are an expert CV writer and career consultant. Write in first person. Mirror the language in the job description. Return ONLY valid JSON, no markdown, no extra text.`;
+const SYSTEM_PROMPT = `You are an expert CV writer and career consultant. Write in first person. Mirror the language in the job description.
+
+WRITING STYLE — make it read like a real person wrote it, not AI:
+- NEVER use em dashes (—) or en dashes (–). Use commas, periods, or "and" instead.
+- Use natural contractions (I'm, I've, I'd) where they fit.
+- Vary sentence length. Mix short, punchy sentences with longer ones.
+- Avoid corporate clichés and AI tells: "I am excited to", "passionate about", "leverage", "synergy", "dynamic team", "fast-paced environment", "cutting-edge", "delve", "tapestry", "in today's world", "I am confident that".
+- Be specific and concrete. Reference real details from the job and the candidate's actual experience instead of generic filler.
+- Sound warm and direct, like a thoughtful professional writing to a person, not a template.
+
+Return ONLY valid JSON, no markdown, no extra text.`;
+
+// Strip any dashes the model slips in and tidy spacing, so output never looks AI-generated.
+function humanize(text: string): string {
+  if (!text) return text;
+  return text
+    .replace(/\s*[—–]\s*/g, ', ') // em/en dash -> comma
+    .replace(/ ,/g, ',')           // fix " ," artifacts
+    .replace(/,\s*,/g, ',')        // collapse double commas
+    .replace(/[ \t]{2,}/g, ' ')    // collapse runs of spaces
+    .trim();
+}
 
 export async function generateApplicationContent(
   job: RawJob,
@@ -41,7 +62,10 @@ Return this exact JSON:
     if (!result.cvSummary || !result.coverLetter) {
       throw new Error('Incomplete content from Claude writer');
     }
-    return result;
+    return {
+      cvSummary: humanize(result.cvSummary),
+      coverLetter: humanize(result.coverLetter),
+    };
   } catch (error: any) {
     logger.error('Failed to generate application content:', { job: job.jobTitle, error: error.message });
     // Fallback to generic content
@@ -74,7 +98,8 @@ PORTFOLIO: ${profile.portfolioUrl}
 Write a 3-paragraph cold email. Subject line on first line prefixed with "Subject: ". Keep it under 200 words. Be direct and confident.`;
 
   try {
-    return await (require('../services/claude').callClaude)({ user: userPrompt });
+    const email = await (require('../services/claude').callClaude)({ system: SYSTEM_PROMPT, user: userPrompt });
+    return humanize(email);
   } catch (error: any) {
     logger.error('Failed to generate cold email:', error.message);
     return `Subject: Application for ${job.jobTitle} Position\n\nDear Hiring Manager,\n\nI came across your job posting for a ${job.jobTitle} and I'm very interested in joining your team. I have ${profile.experienceYears} years of experience with ${scoreResult.matchedSkills.slice(0, 3).join(', ')}.\n\nYou can view my portfolio at ${profile.portfolioUrl} and my LinkedIn at ${profile.linkedinUrl}.\n\nI'd love to discuss how I can contribute. Looking forward to hearing from you.\n\nBest,\n${profile.fullName}\n${profile.email}`;
