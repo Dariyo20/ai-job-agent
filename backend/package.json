@@ -10,7 +10,7 @@
     "set-cv": "ts-node src/scripts/setCV.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.24.3",
+    "@anthropic-ai/sdk": "^0.107.0",
     "@types/multer": "^2.0.0",
     "axios": "^1.7.2",
     "bcryptjs": "^2.4.3",

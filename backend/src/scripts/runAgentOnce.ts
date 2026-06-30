@@ -53,5 +53,12 @@ async function main() {
   }
 }
 
-main();
+// Force a clean exit. Lingering handles (mongoose reconnect timers, keep-alive
+// sockets, Playwright) can otherwise keep the process alive until the CI timeout.
+main()
+  .then(() => process.exit(process.exitCode || 0))
+  .catch((err) => {
+    logger.error('Fatal error in one-shot run:', err?.message || String(err));
+    process.exit(1);
+  });
 
