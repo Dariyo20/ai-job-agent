@@ -1,0 +1,33 @@
+name: Seed Profile
+
+# Manual only. Click "Run workflow" to load your profile, CV text and skills
+# (from backend/src/scripts/seed.ts) into MongoDB. If the CV_PDF_BASE64 secret
+# is set, the resume PDF is attached too.
+on:
+  workflow_dispatch:
+
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    env:
+      MONGODB_URI: ${{ secrets.MONGODB_URI }}
+      CV_PDF_BASE64: ${{ secrets.CV_PDF_BASE64 }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm install
+
+      - name: Seed profile into MongoDB
+        working-directory: backend
+        run: npx ts-node --transpile-only src/scripts/seed.ts

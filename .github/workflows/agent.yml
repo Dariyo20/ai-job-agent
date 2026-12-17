@@ -1,0 +1,103 @@
+name: AI Job Agent
+
+on:
+  # Runs twice a day (keeps Gemini free-tier usage within daily quota)
+  schedule:
+    - cron: '0 7,19 * * *'
+  # Also lets you trigger it manually from the GitHub Actions tab
+  workflow_dispatch:
+
+jobs:
+  run-agent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    env:
+      MONGODB_URI: ${{ secrets.MONGODB_URI }}
+      # AI engine. No key required: defaults to deterministic 'template' mode.
+      # Set AI_MODE to gemini/groq (and the matching key) to use a free LLM, or
+      # leave AI_MODE blank to auto-use whichever free key is present.
+      AI_MODE: ${{ secrets.AI_MODE || 'template' }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      CLAUDE_MODEL: ${{ secrets.CLAUDE_MODEL || 'claude-sonnet-4-6' }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+      GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+      GEMINI_API_KEY_4: ${{ secrets.GEMINI_API_KEY_4 }}
+      GEMINI_MODEL: ${{ secrets.GEMINI_MODEL || 'gemini-2.5-flash-lite' }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
+      GROQ_MODEL: ${{ secrets.GROQ_MODEL || 'llama-3.3-70b-versatile' }}
+      AGENT_DAILY_LIMIT: ${{ secrets.AGENT_DAILY_LIMIT || '100' }}
+      AGENT_MIN_MATCH_SCORE: ${{ secrets.AGENT_MIN_MATCH_SCORE || '65' }}
+      # Draft/review mode: prepare + email applications for review, do NOT submit
+      AGENT_DRY_RUN: ${{ secrets.AGENT_DRY_RUN || 'false' }}
+      # API-first job board keys (optional — each scraper auto-skips if its key is unset)
+      FINDWORK_API_KEY: ${{ secrets.FINDWORK_API_KEY }}
+      ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
+      ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
+      JOOBLE_API_KEY: ${{ secrets.JOOBLE_API_KEY }}
+      USAJOBS_API_KEY: ${{ secrets.USAJOBS_API_KEY }}
+      USAJOBS_EMAIL: ${{ secrets.USAJOBS_EMAIL }}
+      # Daily email report (skipped automatically if SMTP creds are unset)
+      SMTP_HOST: ${{ secrets.SMTP_HOST || 'smtp.gmail.com' }}
+      SMTP_PORT: ${{ secrets.SMTP_PORT || '465' }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      SMTP_PASS: ${{ secrets.SMTP_PASS }}
+      REPORT_TO_EMAIL: ${{ secrets.REPORT_TO_EMAIL }}
+      # Telegram control center + alerts (skipped automatically if unset)
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      # Inbox monitor for 🚨 interview alerts (falls back to SMTP creds if unset)
+      IMAP_HOST: ${{ secrets.IMAP_HOST || 'imap.gmail.com' }}
+      IMAP_PORT: ${{ secrets.IMAP_PORT || '993' }}
+      IMAP_USER: ${{ secrets.IMAP_USER }}
+      IMAP_PASS: ${{ secrets.IMAP_PASS }}
+      PLAYWRIGHT_HEADLESS: 'true'
+      SCREENSHOTS_DIR: './screenshots'
+      UPLOADS_DIR: './uploads'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm install
+
+      - name: Install Playwright Chromium
+        working-directory: backend
+        run: npx playwright install chromium --with-deps
+
+      - name: Restore CV from secret (if set)
+        # If you set CV_PDF_BASE64 secret, this decodes your PDF so forms can attach it
+        if: env.CV_PDF_BASE64 != ''
+        env:
+          CV_PDF_BASE64: ${{ secrets.CV_PDF_BASE64 }}
+        working-directory: backend
+        run: |
+          mkdir -p uploads
+          echo "$CV_PDF_BASE64" | base64 --decode > uploads/cv.pdf
+          echo "✅ CV restored from secret"
+
+      - name: Create screenshots directory
+        working-directory: backend
+        run: mkdir -p screenshots
+
+      - name: Run AI Job Agent
+        working-directory: backend
+        run: npx ts-node --transpile-only src/scripts/runAgentOnce.ts
+
+      - name: Upload screenshots as artifact (keep for 7 days)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-${{ github.run_number }}
+          path: backend/screenshots/
+          retention-days: 7
+          if-no-files-found: ignore

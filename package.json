@@ -1,0 +1,21 @@
+{
+  "name": "ai-job-agent",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev --workspace=backend\" \"npm run dev --workspace=apps/web\"",
+    "build": "npm run build --workspace=backend && npm run build --workspace=apps/web",
+    "seed": "npm run seed --workspace=backend"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  },
+  "dependencies": {
+    "@types/multer": "^2.0.0",
+    "multer": "^2.1.0"
+  }
+}

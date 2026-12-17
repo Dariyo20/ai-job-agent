@@ -1,0 +1,45 @@
+name: Inbox Interview Watcher
+
+on:
+  # Every 2 hours. (Was every 30 min, but that burns GitHub Actions free
+  # minutes fast on a private repo; 2h keeps interview alerts timely and cheap.)
+  schedule:
+    - cron: '0 */2 * * *'
+  workflow_dispatch:
+
+# Avoid overlapping runs
+concurrency:
+  group: inbox-watch
+  cancel-in-progress: false
+
+jobs:
+  watch-inbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    env:
+      MONGODB_URI: ${{ secrets.MONGODB_URI }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      IMAP_HOST: ${{ secrets.IMAP_HOST || 'imap.gmail.com' }}
+      IMAP_PORT: ${{ secrets.IMAP_PORT || '993' }}
+      # Falls back to the SMTP address + App Password if IMAP_* are not set
+      IMAP_USER: ${{ secrets.IMAP_USER || secrets.SMTP_USER }}
+      IMAP_PASS: ${{ secrets.IMAP_PASS || secrets.SMTP_PASS }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm install
+
+      - name: Run inbox interview watcher
+        working-directory: backend
+        run: npx ts-node --transpile-only src/scripts/runInboxCheckOnce.ts

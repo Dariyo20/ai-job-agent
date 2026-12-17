@@ -1,0 +1,21 @@
+node_modules/
+dist/
+.next/
+.env
+.env.local
+.env.*.local
+*.log
+screenshots/
+.DS_Store
+coverage/
+.turbo/
+backend/uploads/
+.browser-profile/
+
+# Personal CV / resume files (kept out of source control)
+*.pdf
+backend/David_Ariyo_CV.pdf
+
+# Personal profile data (name, email, phone, CV text) — never commit
+profile.local.json
+backend/profile.local.json

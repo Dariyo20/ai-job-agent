@@ -1,0 +1,35 @@
+name: Send Test Email
+
+# Manual only. Click "Run workflow" to send yourself one test email using the
+# configured SMTP secrets, to confirm email delivery works.
+on:
+  workflow_dispatch:
+
+jobs:
+  test-email:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    env:
+      SMTP_HOST: ${{ secrets.SMTP_HOST || 'smtp.gmail.com' }}
+      SMTP_PORT: ${{ secrets.SMTP_PORT || '465' }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      SMTP_PASS: ${{ secrets.SMTP_PASS }}
+      REPORT_TO_EMAIL: ${{ secrets.REPORT_TO_EMAIL }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm install
+
+      - name: Send test email
+        working-directory: backend
+        run: npx ts-node --transpile-only src/scripts/sendTestEmail.ts
